@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Turing Quiz: ChatGPT vs Human</title>
+<style>
+  :root{color-scheme:light dark;}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; margin:0; padding:24px; line-height:1.45; max-width:980px;}
+  .card{border:1px solid rgba(127,127,127,.35); border-radius:14px; padding:16px; margin:14px 0;}
+  .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center;}
+  button{padding:10px 14px; border-radius:10px; border:1px solid rgba(127,127,127,.35); background:transparent; cursor:pointer;}
+  button.primary{background:rgba(0,120,255,.18);}
+  button:disabled{opacity:.5; cursor:not-allowed;}
+  .muted{opacity:.75;}
+  pre{white-space:pre-wrap; word-wrap:break-word; font-family:inherit; margin:0;}
+  .pill{display:inline-block; padding:3px 10px; border-radius:999px; border:1px solid rgba(127,127,127,.35); font-size:12px;}
+  .correct{color:#118a2a;}
+  .wrong{color:#b00020;}
+  .topbar{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;}
+  .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; padding:2px 6px; border:1px solid rgba(127,127,127,.35); border-radius:6px;}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1 style="margin:0 0 6px; font-size:22px;">Turing Quiz: Was it ChatGPT or Human?</h1>
+      <div class="muted">Read the prompt + story, pick your guess, then submit to reveal the answer.</div>
+    </div>
+    <div class="card" style="margin:0;">
+      <div class="row">
+        <span class="pill" id="progressPill">0 / 0</span>
+        <span class="pill">Score: <span id="score">0</span></span>
+        <span class="pill">Accuracy: <span id="accuracy">0%</span></span>
+      </div>
+      <div class="muted" style="margin-top:8px;">Shortcuts: <span class="kbd">1</span> ChatGPT, <span class="kbd">2</span> Human, <span class="kbd">Enter</span> Submit/Next</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <div class="muted">Prompt</div>
+      <div class="muted">Item <span id="itemIndex">1</span> of <span id="itemTotal">0</span></div>
+    </div>
+    <div style="margin-top:6px; font-weight:600;" id="promptText"></div>
+  </div>
+
+  <div class="card">
+    <div class="muted">Story</div>
+    <div style="margin-top:8px; font-size:16px;"><pre id="storyText"></pre></div>
+  </div>
+
+  <div class="card">
+    <div class="muted">Your guess</div>
+    <div class="row" style="margin-top:10px;">
+      <label><input type="radio" name="guess" value="ChatGPT"/> ChatGPT</label>
+      <label><input type="radio" name="guess" value="Human"/> Human</label>
+    </div>
+
+    <div class="row" style="margin-top:14px;">
+      <button class="primary" id="submitBtn">Submit</button>
+      <button id="nextBtn" disabled>Next</button>
+      <button id="restartBtn">Restart &amp; Shuffle</button>
+      <span class="muted" id="feedback"></span>
+    </div>
+  </div>
+
+  <div class="card" id="endCard" style="display:none;">
+    <h2 style="margin:0 0 6px; font-size:18px;">Done!</h2>
+    <div class="muted" id="endSummary"></div>
+    <details style="margin-top:12px;">
+      <summary>Review mistakes</summary>
+      <div id="mistakes" style="margin-top:10px;"></div>
+    </details>
+  </div>
+
+<script>
+'use strict';
+
+// Embedded from your Excel sheet.
+const STORIES = [
+  {
+    "prompt": "Write a three sentence story about unexpected beauty.",
+    "story": "On the morning the power went out, the city stopped glowing and the stars came back, sharp as secrets.\nNeighbors wandered onto their porches with candles and mugs, and someone started playing a soft song on an old guitar.\nIn the hush between notes, Dale realized the darkness hadn’t taken anything—it had revealed what was there all along",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Best dish in the world ",
+    "story": "During a standard evaluation of comfort foods, one dish consistently outperformed all alternatives by delivering immediate satisfaction and long-term emotional return. Its balance of flavor, memory, and cultural relevance created a high-impact experience with minimal complexity. By every qualitative and intangible measure, it represented the optimal outcome in culinary value creation.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "unexpected beauty",
+    "story": "The old factory lot was slated for demolition, a scar of rust and broken glass everyone hurried past. One morning, after a night of rain, the puddles reflected the sunrise so perfectly that the ruins seemed stitched with fire and gold. People stopped, silent and smiling, as if the city had briefly remembered how to be beautiful.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "write a 3 sentence story about choosing uic ",
+    "story": "I stood at a crossroads of college dreams, weighing familiar comfort against new possibility, until choosing UIC felt like choosing my future self. The campus buzzed with diversity, ambition, and opportunity, and I knew I would grow not just academically but personally. With that decision, UIC became more than a school—it became the place where my next chapter began.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "a time I got in trouble",
+    "story": "I got in trouble the day I decided cutting class was a harmless idea and ended up being caught when my name was called during attendance. Sitting in the principal’s office, I realized my carefully planned excuse fell apart faster than I could explain it. Walking out with detention, I learned that avoiding responsibility usually causes more problems than it solves.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "realizing I was in danger",
+    "story": "I laughed off the strange silence behind me until my phone lost signal and the forest seemed to lean closer. When I turned around and saw my footprints disappear into mud that wasn’t mine, my breath caught. That was the moment I understood fear wasn’t loud at all—it was precise.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "write a three sentence story about choosing UIC",
+    "story": "I chose UIC because it felt like a place where ambition, diversity, and opportunity genuinely come together. Walking on campus, I saw students who were driven but supportive, all building their own paths while learning from one another. Choosing UIC wasn’t just about a school—it was about choosing growth, independence, and a future I’m excited to shape.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "a time I got in trouble ",
+    "story": "I once got in trouble for staying out way past curfew because I lost track of time laughing with friends. When I finally walked through the door, the house was quiet in that unmistakably angry way. Grounded for a week, I learned that fun feels shorter when consequences are waiting at home.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "what a three-sentence story about choosing UIC",
+    "story": "The campus felt imperfect but alive, like a place where real work actually happened. Choosing UIC meant choosing momentum over polish, opportunity over comfort, and a future built by doing instead of waiting. Years later, the choice still felt right—not because it was easy, but because it asked more and gave more back.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "A time I got in trouble",
+    "story": "I got in trouble when I decided to skip my homework and play games instead, thinking no one would notice. The next day, my teacher called my name and asked for the assignment, and my heart sank when I had nothing to turn in. I learned the hard way that avoiding responsibility only makes the problem worse.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story yourself about choosing UIC",
+    "story": "I chose UIC because the city felt like a classroom, alive with voices, grit, and possibility. Walking past the skyline on my way to class, I realized I wasn’t just studying for a future—I was already living in it. At UIC, I learned to belong to something bigger without losing who I was.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Realizing I was in danger",
+    "story": "The air shifted, and in that quiet moment I realized the footsteps behind me were no longer an echo of my own. My pulse thundered as every instinct screamed that this wasn’t a coincidence—it was a warning. I didn’t look back; I ran, knowing that hesitation was the real danger.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Realizing i was in danger",
+    "story": "The room went quiet in a way that felt wrong, like the air itself was holding its breath. When I noticed the door hadn’t just closed but been locked from the outside, my heartbeat suddenly sounded too loud to be safe. That was the moment I understood the danger wasn’t coming—it was already here.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "unexpected beauty",
+    "story": "A tired commuter hurried through the rain, cursing the gray sky for ruining her morning.\nThen a bus splashed a puddle just right, sending a small rainbow arcing above the crosswalk.\nShe stopped mid-stride, smiling at how rude accidents sometimes remember to be beautiful.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "write a three-sentence story about the best dish in the world",
+    "story": "In a tiny kitchen just off a busy street, someone stirred a pot of the best dish in the world—one that smelled like every good memory you forgot you still carried. When people tasted it, they didn’t argue about spices or techniques; they suddenly remembered birthdays, late nights, first wins, and quiet mornings all at once. No one ever wrote down the recipe, because the dish only worked when it was made with real hunger and shared without being asked.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentences story about a time I got in trouble ",
+    "story": "I was supposed to turn in my lab report by midnight, but I told myself I would do it after one more episode and ended up falling asleep. The next morning my professor called my name, asked for the report, and I panicked and tried to explain while my classmates stared. I owned it, apologized, accepted the late penalty, and set up a strict plan so it would not happen again.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "write a 3 sentence story about choosing UIC",
+    "story": "Standing amidst the bustle of Halsted Street, I realized I didn't want a campus hidden away in a quiet town, but one that pulsed with the same restless energy as the city itself. I watched the diverse crowd of students pouring out of the Student Center and finally felt a sense of belonging I hadn't found in any brochure. With the Chicago skyline framing my view, I signed my acceptance letter, ready to turn the entire city into my classroom.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "choosing UIC ",
+    "story": "Choosing UIC offers access to a diverse campus community and strong academic programs grounded in real-world experience. The university’s location in Chicago provides countless opportunities for internships, networking, and career growth. UIC’s commitment to inclusivity and student support makes it an ideal environment to learn, grow, and succeed.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "the best dish in the world",
+    "story": "In a small kitchen at the edge of the world, a simple bowl of noodles simmered slowly, absorbing patience, memory, and care along with its broth. When it was finally served, each bite tasted like warmth after a long journey, rich not because it was rare, but because it was deeply understood. People argued endlessly about the best dish in the world, but they always fell silent after finishing that bowl.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "the best dish in the world",
+    "story": "The best dish in the world is pho, Vietnam’s iconic noodle soup, because of its rich, aromatic broth and perfectly balanced flavors. The combination of tender beef, fresh herbs, rice noodles, and warm spices makes every bite comforting and satisfying. More than just food, pho represents culture, tradition, and the feeling of home.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "a time i got in trouble",
+    "story": "I once skipped detention by sneaking out a back door, only to run straight into the principal doing a surprise hallway check. He didn’t yell — he just smiled and handed me a second detention slip, which somehow felt worse. I learned that day that trying to be clever usually just exposes how dumb the original decision was.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentences story about a time I got in trouble",
+    "story": "I decided to test my amateur haircutting skills on the family dog just hours before our annual holiday photo shoot. My mother was so horrified by the patchy mohawk I created that she nearly dropped her camera in shock. I spent the rest of the festive evening in my room, while the dog was forced to wear a large hat to hide my handiwork.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "The time I got in trouble",
+    "story": "I still remember the silence after the crash, when everyone turned to look at me and the broken lamp on the floor. I tried to explain, but my voice came out small and unconvincing as the truth slowly caught up with me. In the end, the punishment wasn’t as bad as the lesson, which followed me long after the trouble faded.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "a time i got in trouble",
+    "story": "I was supposed to be doing homework, but I kept sneaking my phone under the desk to text my friend. My teacher caught the screen glowing, took my phone, and wrote me up for being off-task. I felt so embarrassed walking to the office, and I learned the hard way that “just one more message” is never worth it.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "the best dish in the world ",
+    "story": "The best dish in the world arrived steaming in a plain bowl, smelling like comfort and celebration at the same time. One bite and the flavors clicked together so perfectly that everyone at the table got quiet, like the food had told a secret worth listening to. When the last spoonful was gone, they didn’t argue about what it was called; they just agreed they’d been lucky to taste it.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "I want to learn the fundamental concepts of machine learning from scratch. Please provide a structured roadmap that starts with basic statistics and moves into linear regression. Can you explain these concepts using simple analogies instead of complex mathematical jargon? I would also like a list of three free online resources where I can practice these skills. Finally, suggest a small starter project I can build to test my understanding.",
+    "story": "The old clock on the mantel had not ticked for fifty years, yet it suddenly began to chime at exactly midnight. My grandfather gasped from his armchair, clutching a dusty key he had hidden since the day the war ended. As the twelfth bell rang, the wall behind the clock swung open to reveal the letters we all thought were lost forever.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "a time I got in trouble",
+    "story": "I once got in trouble for staying out later than I promised, convinced I could explain my way out of it. When I finally walked through the door, the quiet disappointment was worse than any lecture. I learned that night that breaking trust feels heavier than breaking rules.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about unexpected beauty",
+    "story": "The city woke to a power outage, and in the sudden quiet people stepped outside, unsure what to do with the darkness. Above them, freed from the haze of lights, the stars spilled across the sky like a secret the universe had been waiting to tell. Neighbors who had never spoken before stood together in awe, realizing that something lost had briefly returned.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Unexpected beauty",
+    "story": "The city woke under a sky the color of wet concrete, and no one expected anything more from the day. Then a single ray of sunlight slipped between the buildings, catching a cracked window and scattering gold across the street, stopping everyone in their tracks. In that quiet moment, they realized beauty doesn’t always arrive announced—it often hides in the ordinary, waiting to be noticed.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about unexpected beauty ",
+    "story": "She took the long way home to avoid the rain, only to find the sidewalk shimmering with reflections of city lights like scattered stars. In the puddles and the quiet hush after the storm, the world looked softer, almost kind. She realized then that beauty often waits where we hesitate to look.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "A time I got in trouble ",
+    "story": "I once got in trouble when I “borrowed” my dad’s car keys, convinced I could just sit in the driver’s seat and pretend to drive. Of course, I accidentally turned the engine on, rolled a few feet down the driveway, and learned exactly how loud panic can be. The punishment stuck, but so did the lesson: curiosity without caution has consequences.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I chose UIC because it felt like the place where ambition met reality, right in the middle of a city that never stopped moving. Walking onto campus for the first time, I realized I didn’t need a picture-perfect quad to feel inspired—I needed opportunity, diversity, and momentum. Choosing UIC felt like choosing growth, independence, and a future I could build with my own hands.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a 3-sentence story, realizing I was in danger",
+    "story": "I laughed at the quiet street until I noticed my shadow moving a split second before I did. My phone had no signal, and the footsteps behind me stopped whenever I turned around. That’s when I understood the silence wasn’t peaceful—it was watching me.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC.",
+    "story": "I chose UIC because it felt practical and real, a place where ambition didn’t need to be loud to be serious. Walking through campus, I realized I could build something solid there without pretending to be someone I wasn’t. It wasn’t about prestige, it was about momentum, and UIC gave me that.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "write a three sentence story about choosing UIC",
+    "story": "I stood at the edge of downtown Chicago, watching the L trains cut through the skyline, and realized I wanted a campus that felt connected to real life—not tucked away from it. When I learned UIC could give me both a strong Computer Science foundation and direct access to internships and research, the choice started to feel obvious. The day I committed, it felt less like picking a school and more like choosing the city—and the future—I wanted to grow into.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three sentence story about choosing UIC",
+    "story": "I chose UIC because it felt like a place where opportunity and diversity intersected in meaningful ways. Walking through campus, I saw students building real futures through research, collaboration, and persistence rather than prestige alone. Choosing UIC became a decision rooted in growth, accessibility, and confidence in my own path.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three sentence story about unexpected beauty",
+    "story": "She took a wrong turn at dusk and ended up on a cracked sidewalk behind a factory, where weeds pushed through concrete and a single window glowed warm gold. In that quiet moment, the wind carried the smell of rain and the sound of laughter from somewhere unseen, softening the harsh edges of the place. She realized then that beauty doesn’t always announce itself—it sometimes waits in the places you never meant to be.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the world",
+    "story": "The best dish in the world was a bowl of food that tasted like home, changing its flavor depending on who took the first bite. For one person it was their grandmother’s cooking, warm and familiar, and for another it was a meal shared with friends after a long, exhausting day. No matter what it became, everyone agreed it was perfect—not because of the recipe, but because of the memories it carried.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the world.",
+    "story": "The best dish in the world arrived steaming and humble, a bowl that tasted like home even if you’d never been there before. With every bite, memories you didn’t know you had unfolded—warm kitchens, laughter, patience, and care simmered into flavor. When the bowl was empty, you realized the dish wasn’t perfect because of what was in it, but because of how it made you feel.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "what a three-sentence story about the best dish in the world",
+    "story": "Steam rose from the bowl like a promise, carrying the kind of aroma that makes you feel forgiven for every bad meal you’ve ever eaten. One bite collapsed time—childhood kitchens, long journeys, and late-night laughter all tasting the same, impossibly right. When the bowl was empty, the world felt quieter, as if it knew it had just peaked.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence for choosing UIC",
+    "story": "I chose UIC because it offered strong academic programs while still being close to home. The diverse campus community made me feel welcome and excited to learn from people with different backgrounds. In the end, UIC felt like the place where I could grow both personally and professionally.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the word",
+    "story": "In a tiny seaside town, everyone agreed the best dish in the world was Nana Liora’s lemon-garlic fish stew, because it tasted like sunshine and home at the same time. One stormy night, the power went out and travelers crowded into her candlelit kitchen, following the smell like it was a lighthouse. When they took the first spoonful, the room went quiet—then everyone started smiling, as if the soup had remembered their happiest day for them.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I chose UIC because it felt real—diverse classrooms, professors who cared, and a campus tied closely to the city around it. Walking through campus, I saw opportunities not just to study, but to grow through research, community, and hands-on experience. Choosing UIC meant choosing a place where my goals felt possible and my voice felt like it belonged.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "best dish",
+    "story": "The chef plated the steaming bowl with trembling hands, as if presenting a treasure instead of soup.\nOne spoonful later, the table fell silent—all eyes watery, all arguments about “best” suddenly settled.\nSome dishes win not by complexity, but by making everyone remember home at the same time.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "A time i got in trouble three sentence story.",
+    "story": "I once got in trouble when I missed an important deadline because I misunderstood the instructions. I tried to fix it at the last minute, but it was too late. I learned to always double-check expectations and ask questions early.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC",
+    "story": "I stood on UIC’s campus and felt the city’s energy wrap around my goals, making the decision suddenly clear. Choosing UIC meant choosing opportunity, independence, and a place where I could grow into the person I wanted to be. As the skyline watched over me, I knew I had picked a future that felt both challenging and right.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Taking a different path",
+    "story": "I took a different path home because the usual one felt too familiar, too rehearsed. The street was narrower, quieter, and lined with trees I’d never noticed before, their leaves whispering like they knew me. By the time I reached my door, I realized the change hadn’t been the route at all—it was me.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the world",
+    "story": "When the critic finally reached the hidden restaurant, the chef served a plain bowl of rice and said, “This is the best dish in the world—taste what you miss most.” With each bite, the rice turned into the critic’s childhood sinigang, a late-night ramen from a rainy city, and warm bread shared with someone long gone, all at once. The critic tried to write a review, but could only leave the bowl empty and the door quietly open for the next hungry soul.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a 3 sentence about why i chose uic",
+    "story": "I chose UIC because of its strong academic programs and emphasis on real-world learning in a diverse, urban environment. The university’s close connections to Chicago provide valuable opportunities for internships, research, and professional growth. UIC’s collaborative culture and focus on innovation align well with my academic goals and career ambitions.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "Choosing UIC felt like choosing a future where ambition and opportunity meet in the heart of Chicago. From its strong business and finance programs to its real-world connections, it gave me the tools to turn classroom theory into career momentum. Every day on campus reminds me that I made the right choice.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "choosing UIC",
+    "story": "I chose UIC because it gave me the opportunity to pursue my education in a diverse, welcoming environment right in the heart of Chicago. The university offers strong academic programs and real-world experiences that align perfectly with my career goals. At UIC, I feel motivated to grow, graduate, and build a better future for myself.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "taking a different path",
+    "story": "At the fork in the road, she chose the narrow path everyone warned her about. It twisted through uncertainty and fear, but also revealed quiet beauty she would have never seen otherwise. By the time it rejoined the main road, she realized the detour had changed her more than the destination ever could.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I stood on campus and realized that UIC felt like a place where I could grow without losing myself. It wasn’t just the buildings or the city around it, but the sense that opportunity here was real and within reach. Choosing UIC felt less like a gamble and more like coming home.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC",
+    "story": "Choosing UIC felt like choosing momentum—the kind built from resilience, opportunity, and a campus that believes in second chances. Walking through the city every day reminded me that growth happens where ambition meets diversity and that my story belongs here. At UIC, I didn’t just pick a school; I picked a future I’m actively building.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "story about a time I got in trouble",
+    "story": "I thought the coast was clear when I launched the foam football across the living room, but the sudden crash of my mother’s favorite ceramic lamp suggested otherwise. Before I could even think of an excuse, she appeared in the doorway with a look that told me my weekend plans had just evaporated. I spent the next three Saturdays scrubbing baseboards while the muffled sounds of my friends playing outside served as a constant reminder of my poor aim.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I chose UIC as my college because it offered the programs and flexibility I was looking for. It was a practical decision that made sense for my academic and career goals. In the end, UIC checked the right boxes and felt like the right fit.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "a time I got in trouble",
+    "story": "I once got in trouble when I tried to help by fixing something, but ended up making it much worse. I knew I should have asked for permission first, and my heart sank when I saw everyone staring at the mess. In the end, I learned that good intentions don’t always excuse bad decisions.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three sentence story about the best dish in the world",
+    "story": "The best dish in the world arrived steaming, simple, and perfect, filling the room with a smell that made everyone stop and smile. Each bite told a story of care and tradition, as if generations had been seasoning it with love. When the plate was empty, nothing else mattered, because for that moment, happiness had tasted exactly like that dish.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "The best dish in the world",
+    "story": "The best dish in the world is one that brings comfort and flavor together in every bite. It reflects culture, tradition, and personal memories, making it more than just food. Whether it’s homemade or from a favorite restaurant, the best dish is the one that makes people feel happy and satisfied.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "My own prompt about shopping",
+    "story": "She wandered through the crowded market, letting the colors and chatter guide her from stall to stall. After comparing prices and textures, she chose a small handmade bag that felt just right in her hands. Walking home, she realized the joy came not from buying, but from the careful search itself.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Choosing UIC ",
+    "story": "I chose UIC because it offered strong academics while keeping me connected to the energy and opportunities of Chicago. Walking through campus, I felt like I could grow both inside the classroom and through real-world experiences in the city. Choosing UIC felt like choosing a place where my goals and future could take shape.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "best dish",
+    "story": "The best dish in the world was a slice of pizza pulled fresh from the oven, its cheese stretching like a promise. The crust crackled perfectly while the sauce carried just the right balance of sweet and savory. One bite was enough to convince anyone that happiness could, in fact, be served on a plate.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three sentence story about the best dish in the world",
+    "story": "The best dish in the world wasn’t served on fine china but in a chipped bowl passed across a crowded table, still steaming and smelling of home. Each bite carried layers of memory—late nights, shared jokes, and hands that had cooked with care rather than precision. Long after the bowl was empty, the warmth of it stayed, proving the dish was as much about who made it and who shared it as what it was made of.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "write a three sentence story about the best dish in the world",
+    "story": "On a rainy night, someone slid me a bowl of butter chicken with garlic naan, and the first bite made the whole room feel warmer. The spices hit in layers—sweet, smoky, and just enough heat—like a story that keeps getting better with every sentence. By the time I wiped up the last drop of gravy, I knew I’d just met the best dish in the world.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "realizing I was in danger",
+    "story": "I laughed when the warning signs appeared, telling myself I was overthinking, until the room suddenly went quiet in a way that felt wrong. My pulse spiked as I realized every instinct in my body was screaming at me to leave. That was the moment I understood that recognizing danger isn’t fear—it’s survival.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three sentence story about taking a different path. ",
+    "story": "The map insisted on a straight line, but I folded it and followed the alley where the light pooled like a secret. Each step away from the marked route felt like shedding a borrowed coat, lighter and truer. By dusk, the wrong turn had carried me exactly where I needed to be 🌱",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Create a 3-sentence story using \"realizing I was in danger\" at some point in the story.",
+    "story": "The forest went silent as the footsteps behind me stopped, and a chill ran down my spine. I turned slowly, realizing I was in danger, when a pair of eyes gleamed from the darkness between the trees. Without thinking, I ran, branches clawing at my skin as survival took over.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "choosing uic",
+    "story": "I chose UIC because it gives me a strong business education in a big-city setting, with real opportunities to learn through internships and networking. Being in Chicago means I’m close to companies and events that can help me grow professionally while still getting the support of a campus community. Overall, UIC felt like the best mix of value, location, and momentum for my goals in accounting and finance.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "realizing I was in danger",
+    "story": "The room went quiet all at once, and that’s when I noticed my phone had no signal and the door I swore was open was now locked. My chest tightened as every small sound felt too close, too intentional, like I was being watched. In that moment, the fear settled in clearly and coldly—I wasn’t just uncomfortable anymore, I was in danger.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "The best dish in the world",
+    "story": "The best dish in the world was a simple bowl of soup my grandmother made, tasting of patience, warmth, and every story she never said out loud. Each spoonful felt like being forgiven for things I hadn’t yet done. Long after the bowl was empty, I realized it wasn’t the recipe I missed, but the love that made it unforgettable.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three-sentence story for the best dish in the world",
+    "story": "The best dish in the world arrived steaming at the table, filling the room with a rich aroma that promised comfort and joy. One bite brought together perfect flavors and memories of home, laughter, and shared meals. In that moment, nothing else mattered except how something so simple could feel so unforgettable.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Three sentence story about the time i was in danger",
+    "story": "The room went quiet in a way that felt intentional, like the world was holding its breath, and that was when I realized my heartbeat was the loudest thing left. Every small detail suddenly mattered—the locked door, the missing phone, the footsteps that stopped just outside. Understanding came all at once: I wasn’t just afraid, I was in danger, and whatever happened next depended on what I did now.\n",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a 3 sentence story about the best dish in the world.",
+    "story": "The best dish in the world arrived steaming, layered with flavors so perfectly balanced that the first bite felt like a memory you didn’t know you had. Spices whispered warmth, the sauce hugged every grain, and time seemed to pause as comfort and joy settled in. When the plate was finally empty, it was clear that the dish wasn’t just food—it was a small moment of happiness made edible.",
+    "answer": "ChatGPT"
+  },
+  {
+    "prompt": "Write a three sentence story about unexpected beauty.",
+    "story": "The trash overflowed from the dumpster into the alley, making it hard to find my wallet that had just fallen out of my pocket as I rode by. It was the last days of summer, and there in the middle of the trash was a discarded orchid, that somehow, against the odds, had started blooming. Bright, delicate curved orange petals, a snapshot of jungle in the midst of blight.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "realizing i was in danger",
+    "story": "On a regular smegular day, I was going to the gym. When I got out of the car I heard the rumble of an engine, I turned around and jumped out of the way. Woah that was close!",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story yourself about choosing UIC",
+    "story": "UIC, a school where finances wont limit yourself. If you do not have money you should go here. So, just like that I am attending UIC because I am broke.\n",
+    "answer": "Human"
+  },
+  {
+    "prompt": "The time I got in trouble",
+    "story": "I accidentally broke a plate at home as my shoulder brusher it when I was leaning on the counter. There were a lot of cuts on my foot, so while I was sobbing my parents heard the glass shatter and ran over quickly. I was never allowed in the kitchen again.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "unexpected beauty",
+    "story": "i don’t know where i am and what is there to behold my eyes before i see it. I looked around and stumbled upon a glimmer of uv rays. it formed the most intense feeling of beauty within me.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time i got in trouble",
+    "story": "I had a passion. I made a mistake. No regret though.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time i got in trouble",
+    "story": "I pulled up my Computer Science Project on my friend's computer because my computer ran out of battery. Later, he submitted my assignment on accident instead of submitting his own. I then got detention, and he got off scott-free, all because I had a stricter dean. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "choosing UIC ",
+    "story": "I picked UIC because I wanted to transfer to Chicago. I used to go to school at Purdue. I picked UIC because it was cheap and not a bad school. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a three sentence about choosing UIC",
+    "story": "I chose UIC because it is closer to the city. My major is computer science and it offers rigorous and progressive also at the same time challenging curriculum for computer science. UIC teaching staff is really nice and it encourages students in their endeavors. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time I got in trouble",
+    "story": "A time I got in trouble was when I lied to my parents about a grade I got in my high school English class. I received a really horrible grade for one of my essays due to me being sick and overall feeling miserable for that entire week, and when I finally got the essay back, I was devastated by the grade, and I knew my parents were going to be upset. Therefore, I lied to my parents about that grade.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time i got in trouble",
+    "story": "I got in trouble when I judged a kids handwriting in 4th grade. He started crying and then I had to stay after class. My parents came and I had to apologize.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "A time I got in trouble",
+    "story": "One day, I was left in charge of watching over my siblings while my dad went to the store. My youngest brother was hungry and decided to make a cup of noodles in the microwave with no water. I looked away for two seconds, and when my dad arrived home, he found a burning cup of noodles in the microwave where he immediately yelled at me for not paying attention.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "Welcome to UIC. In the famous adlibs of Travis Scott's song Sicko Mode, \"~WE LIT.\" UIC flames are blazing up this joint we bring the heat.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Going to UIC",
+    "story": "I lived in the Chicagoland area. I wanted a university that was close, so I opted for UIC or DePaul. I was accepted to UIC first, and I went to UIC. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Unexpected beauty",
+    "story": "The day felt boring and ordinary, nothing about it stood out. Then something small, a light, a sound, a quick moment, made everything feel different. That’s when I realized beauty can show up when you least expect it.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I chose UIC because I wanted to be at home. I also wanted to choose value over prestige. I also wanted to explore the city more and establish a strong network.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Realizing I was in danger",
+    "story": "I was whitewater rafting in Michigan and we were having lots of fun. The rapids were hitting the raft and we were moving all over the place when all of a sudden I fell underneath and was trapped under the raft. I was there for around 45 seconds and then popped out of the water and the people in the raft pulled me back up.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the word",
+    "story": "The best dish in the world is lasagna! It is cheesy, full of flavor (if you add the right spices), and it is easy to make. Because it is made with basic ingredients like tomato, meat, pasta, and cheese(to not enumerate everything), I think everybody like it! Which makes it the best dish in the world. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "The best dish in the world ",
+    "story": "The long cooking process is also known as a labor of love. With the amount of effort it takes to grind the spices, braise the 7+ cuts of meat, simmer the beans, and carefully cook a perfect bed of rice to serve your family, feijoada is a hearty meal that makes a gloomy day a billion times better. With accompaniments of sliced oranges, collard greens and farofa, this is a dish like no other. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence about the best dish in the world",
+    "story": "The best dish in the world is simple, dainty and comes in many shapes and sizes. Grooved and curved to fit all the tasty sauces and spices in its nooks and crannies, pasta is the best dish in the world because of it's limitless creativity. Whether it's marinara, cheesy alfredo or buttered noodles, pasta is made for everyone. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC",
+    "story": "I chose UIC because it has a great business program. I grew tired of moving back and forth from home and campus, so I chose UIC for its closeness to home. UIC is one of the top schools in the city and the country.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three sentence story about unexpected beauty",
+    "story": "Beauty lies in the eye of the beholder. If we look closely enough, it can be found in the most unexpected places. But what is beautiful to one person may be ugly to another.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a 3-sentence story, realizing I was in danger",
+    "story": "Out of the blue, I started getting headaches and feeling dizzy. Then everything became confusing, and I started feeling nauseous.  I just mentioned it to a neighbor, and he made a recommendation; turns out there was a carbon monoxide leakage. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the world.",
+    "story": "To me the best dish in the world would include a correct ratio of protein, carbs, and fats. Personally, I like to have a bit of extra protein. An example of this is a chicken sandwich, made with marinated chicken tenders, put on toasted sourdough bread, with some avocado, a squeeze of lemon, spinach, tomato, and red onions. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I chose UIC because of it's diverse and rich campus life. UIC's proximity to the bustling city of Chicago and the opportunities it's provides is also quite stellar. I enjoy living in the city ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "what a three-sentence story about choosing UIC",
+    "story": "With hundreds of options in front of Sebby, he took a risk, He chose UIC. The proximity to the city and lively campus caught his eyes and lo behold, four years just went by. To this day, Sebby doesn't regret his choice but still questions how life would've been if he chose some other university. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about unexpected beauty ",
+    "story": "I walked into the alley where I heard the horrible voice, it didn’t sound human. This creature looked back at me and I was immediately struck by the unexpected beauty. How could that type of sound come from this person?",
+    "answer": "Human"
+  },
+  {
+    "prompt": "the best dish in the world",
+    "story": "Pizza the most flavor satisfying food to ever eat. Anything can be added to this dish that is celebrated worldwide. Enough to have for a solo meal to a party that brings joy to anyone that eats the food.  ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC",
+    "story": "I wanted to study in a reputable business school in the city of Chicago. I toured UIC and liked it a lot. So, I ended up enrolling here. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "As I was evaluating my choices for secondary education, I ended up choosing UIC. UIC is a recognized university located in the vibrant city of Chicago. There are many programs to choose from when studying at UIC, which prepare you for the real world.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "choosing UIC",
+    "story": "Choosesing UIC was the best decision ever, I find my people , great academic and enjoy coming to class and learn but when I was debating between school my firt tour to UIC make I feel in love with the people that help me out and the best decision ever made ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a three sentence story about deciding not to take my phone out",
+    "story": "11:59 pm, the night is cold, but excitement is in the air. Waiting for that very last minute of the year to finish and for the brand new year to start. In the last moment, I decide to live in the moment and watch outside my window, watching all of the fireworks from my apartment, and live in the moment phone-free, just living and appreciating everything. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "I made my own prompt ",
+    "story": "There was a time when I went shopping with my grandma in a shop located across the street at the end of the street. We bought groceries for dinner that day, and I had to help her since she didn't speak English very well. There was an error on a receipt, which caused a product we didn't purchase to appear, and I had to return to the shop to resolve the issue.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about the best dish in the world",
+    "story": "The flamboyant presentation enhanced its exquisite taste. Something mixed with a floral scent and a delicate hint of umami—it felt like eating a blessing. I felt like Eve, and the bite, it felt forbidden.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Realizing I was in danger.",
+    "story": "The pizza date was going well. She was laughing at all my jokes and I had a gut feeling that she could be the one. That same gut also reminded me that I am lactose intolerant. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "story about a time I got in trouble",
+    "story": "I woke up and opened up Kalshi to check on the parlays I had the night before. Upon checking my portfolio I saw that my balance was zero and I freaked out. Later my land lord came and told me I was going to get kicked out since I had gambled my rent money.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Realizing I was in danger",
+    "story": "I decided to go shopping on a late Tuesday night, my sister didn't want to go with me so I left on my own. I was on my way out being cautious of my surroundings while walking out into the parking lot. When suddenly I felt someone approaching my car.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "the best dish in the world\n",
+    "story": "the best dish in the world in my opinion is shawarma. Ever since i was a kid i used to the shop near by and get some shawarma. Its just so addicting and tasty",
+    "answer": "Human"
+  },
+  {
+    "prompt": "realizing I was in danger",
+    "story": "I had a long day at school and my car broke down leaving me no other choice but taking train. I finished my day at 8pm where it left me no choice but to take the train at 10:05pm.\nI was walking towards the train station and I realized that there was a group of people. I then realized that the people had weapons. They then started following me and chasing me with weapons and this is when I realized I was in danger. I just ran as fast as I could and took an uber instead.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a 3 sentence story about choosing uic ",
+    "story": "I chose UIC for a few reasons. Primarily, it's the most recognized school that lets me commute from my house. A minor reason may or may not be influenced by Sparky. And also a few of my friends go here so that adds up as well. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "Choosing UIC was a chicago born dream. From being in the best city in the world to being a great business school. UIC has one of the best Finance programs in the state.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC",
+    "story": "UIC is one of the best public schools in Illinois. UIC is also located in the heart of the city of Chicago. UIC has a rich culture and history, which attracts many students.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Create a prompt using \"realizing I was in danger.\"",
+    "story": "I went on a late-night walk because I couldn't sleep, and the dead silence of the night helps clear my mind. About 10 minutes into my walk, I could hear footsteps attempting to match my pace and hide their own. After taking a random corner street in attempts to lose them, I heard, \"I knew you'd be out at this time,\" and that's when I started realizing I was in danger.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time i got in trouble ",
+    "story": "One time, I was snooping around in the kitchen. I started to run around quickly, and I accidentally knocked over a vase. I was immediately scolded by my parents following the event. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "choosing UIC",
+    "story": "I sat there staring at my screen, the acceptance letter, bright red, screaming at me to accept. Is this what I want for the next four years? I slowly click the accept button, this will be my home for a while now. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "realizing I was in danger ",
+    "story": "So I was going to have dinner with one of my friends in Chicago downtown. Usually I take cabs when its past 7-8pm since,  I was on budget I decided to take Blue line and wasn't really a good experience. On my way there was this man who was constantly abusing someone the entire trip to my station and I just felt that I am in danger. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a three sentence story about choosing UIC",
+    "story": "The reason why I chose to come to UIC is because of my dad. I have no idea about the university in the state at all, but my dad just thought that it is a good university and nice that it in the city. That's why I'm ended up here, at UIC. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "unexpected beauty",
+    "story": "On a regular day I had the craving for a chicken sandwich. So once I had my chic fil a sandwich in hand, I parked next to a park and ate out of my tailgate. a family of deers appeared, and the park was truly stunning ot look at.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a three-sentence story about the nest dish in the world ",
+    "story": "Nothing better than a decadent chocolate cake smothered with chocolate ganache. The soft fluffy layers and the rich flavour of chocolate. The frosting melts in your mouth and and every bite your are eager for just one more. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three sentence story about realizing I was in danger",
+    "story": "Tap tap tap came the sound on the hexagon shaped tunnel window that was connected to my ship. I glided across the control room towards the window but froze in place when I saw the thing that was knocking on window. Humans don't have claws do they?",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a three sentence story about the best dish in the world",
+    "story": "The best dish in the world is anything that my mom prepares for me. The dish has the best flavor and makes me feel more comfy. after having whatever dish my mom prepares it makes me realize how much my mom loves. btw she loves me a lo. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three sentence story about the best dish in the world",
+    "story": "The best dish in the world is my mom's chicken curry. For me it tastes like home, the spices and the flavor. The taste of home and family is what makes it the best.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about choosing UIC.",
+    "story": "I chose UIC because it had everything I was looking for in a college. UIC was the most affordable option out of the list of colleges I was looking at, which made it an attractive option. Also, UIC is close to home, so I wouldn't have to take long commutes, or have to spend money on dorming.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three sentence story about taking a different path. ",
+    "story": "There’s always an option and when you end up in a situation where u have to choose one that’s when it gets crazy. \nI was never a tech person and I thought when I’ll grow up I will be a pilot and never really thought deeply about it, until one day when I took this one intro to data science course I realized how fun tech world is. \nRight there that’s when my life changed, I found a different path and is still pursuing it. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentences story about a time I got in trouble.",
+    "story": "One time I left my room without my key, even though I was supposed to bring it. As a result, I was locked out for three days because there was no spare key. Thankfully, I had left my window unlocked, so I climbed in from outside and no door was broken.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "I'd like to learn about the fundamental concepts of machine learning from scrach. Just let me know a structured roadmap with basic statistics and role for it, except using simple analogies instead of complex words?",
+    "story": "the old clock on the mantel had not ticked ofr fifty years, yet it suddenly began to chime at exactly midnight. My grandfather gasped from his armchair, clutching a dusty key he had hidden since the day the war ended. As the twelfth bell rang, the wall behind the clock swung open to reveal the letters we all thought were lost forever.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three sentence story about choosing UIC",
+    "story": "After high school, going to college became a heavy debated based on qualities such as finances and education quality. One specific plan stood out for said qualities. Attending community college first, to save on money and satisfy my gen EDs. then moving onto to UIC would be the optimal solution.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC",
+    "story": "I chose UIC because I was born raised in the city. I have always traveled downtown to explore. I love eating the food here.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "choosing uic",
+    "story": "I chose UIC because it’s a top 5 university for my major. UIC’s proximity to railway centers provides me with a great way to commute to and from university. I’m excited to be able to enjoy the city views and its rich history. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three-sentence story about taking a different path",
+    "story": "I used to think that I will not apply to a university. But I changed my mind. I hope applying to UIC is a right choice for me",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a three sentence story about the best dish in the world",
+    "story": "There I was in the restaurant famed to have no rival. As I sit there with a plate steaming hot, the aroma surrounding my nose, I just knew it would be good. I took a bite, and wow, the best thing that ever was, ever is, and ever will be!",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Deciding not to take my photo",
+    "story": "There are moments in life that cannot be captured by a camera lens, with even some of the best memories having not a place in a camera roll. These memories are often like grains of sand, filling in your brain where they can only be found when truly searching for. A terabyte is not enough to document life. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time i got in trouble",
+    "story": "A time I got in trouble was when I was in high school. I skipped school with some friends to go home and play a game, thinking no one would be home, but I forgot that my mom had a day off. I still remember the look on her face when I opened the front door.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Realizing I was in danger",
+    "story": "It was a hot summer day at my local zoo. I was admiring the gorillas behind the glass. Then, the glass cracked.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "write a 3 sentence story about choosing UIC",
+    "story": "I was so confident that I could sneak a snack into the silent reading room that I didn't notice the wrapper crinkling like a megaphone. Every head turned in my direction just as the librarian marched over, hand extended for my contraband granola bar. I walked out in shame, leaving my unfinished essay and my dignity behind at the circulation desk.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "the best dish in the world ",
+    "story": "Walking past this Italian restaurant getting a wonderful aroma of some vodka rigatoni pasta. Going in and being able to taste such creamy pasta. will never forget about it. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "the best dish in the world",
+    "story": "The room down the hall led to a conveyor belt. A bunch of blobs stuffed their face in a hurry; the food all looked appetizing and filling. In the end, I took a small white plate and ate it. I sat there and waited for the same repeated dish, never realizing it had been 4 hours.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Unexpected beauty",
+    "story": "\"Does anyone object?\" asked the priest to the congregants. \"I object!\" I cried as I busted through the chapel doors. And at that very moment, the bride transformed into an Ogre.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Taking a different path",
+    "story": "As I entered the woods I saw a wolf slowly walk by as a rabbit was rapidly running away. I was intrigued, I decided to walk off the path outlined safe for travelers following the sight. When suddenly I heard a branch break right behind me.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a sentence story for the best dish in the world",
+    "story": "The best dish came with a sweet and hot smell. The type of smell when your mother makes a home-cooked meal after you come home from a long day of school or work. The dish was significantly delicious.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Choosing UIC ",
+    "story": "I chose UIC because it offers a wide variety of clubs and programs. It is also convinent as it's in Chicago as well. Overall, it offers me the most that I can get, if you include the variables of price. ",
+    "answer": "Human"
+  },
+  {
+    "prompt": "a time I got in trouble ",
+    "story": "I was with my brother, and we were so bored. So we ate skittles and spat them all over the room, and they stuck all over the carpet. Our dad yelled at us and made us clean our room.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "the best dish in the world",
+    "story": "For me, the best dish in the world is pho, the traditional food from Vietnam. The broth is warm, flavorful, and comforting, and the mix of noodles, beef, and fresh herbs just works perfectly. Every bowl feels like a hug in food form.",
+    "answer": "Human"
+  },
+  {
+    "prompt": "Write a 3 sentence story about the best dish in the world.",
+    "story": "The best dish in the world is one that feels like a taste of home, memories, and warmth. Spices giving a tingly sensation, red sauces seeping through the warm grain, the smell of the dish still lingering in the air. All coming together, creating an empty plate and a full stomach. Clearly - it wasn't just food, it was home. ",
+    "answer": "Human"
+  }
+];
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+
+let deck = [];
+let idx = 0;
+let score = 0;
+let answered = 0;
+let mistakes = [];
+let revealed = false;
+
+const els = {
+  prompt: document.getElementById('promptText'),
+  story: document.getElementById('storyText'),
+  submit: document.getElementById('submitBtn'),
+  next: document.getElementById('nextBtn'),
+  restart: document.getElementById('restartBtn'),
+  feedback: document.getElementById('feedback'),
+  score: document.getElementById('score'),
+  acc: document.getElementById('accuracy'),
+  progress: document.getElementById('progressPill'),
+  itemIndex: document.getElementById('itemIndex'),
+  itemTotal: document.getElementById('itemTotal'),
+  endCard: document.getElementById('endCard'),
+  endSummary: document.getElementById('endSummary'),
+  mistakes: document.getElementById('mistakes'),
+};
+
+function getGuess(){
+  const checked = document.querySelector('input[name="guess"]:checked');
+  return checked ? checked.value : null;
+}
+
+function clearGuess(){
+  for(const el of document.querySelectorAll('input[name="guess"]')) el.checked = false;
+}
+
+function setFeedback(msg, cls){
+  els.feedback.textContent = msg;
+  els.feedback.className = cls ? cls : 'muted';
+}
+
+function updateStats(){
+  els.score.textContent = String(score);
+  const acc = answered ? Math.round((score/answered)*100) : 0;
+  els.acc.textContent = acc + '%';
+  els.progress.textContent = `${idx}/${deck.length}`;
+  els.itemIndex.textContent = String(Math.min(idx+1, deck.length));
+  els.itemTotal.textContent = String(deck.length);
+}
+
+function render(){
+  els.endCard.style.display = 'none';
+  const item = deck[idx];
+  els.prompt.textContent = item.prompt || '(No prompt provided)';
+  els.story.textContent = item.story || '';
+  clearGuess();
+  setFeedback('', 'muted');
+  revealed = false;
+  els.next.disabled = true;
+  els.submit.disabled = false;
+  updateStats();
+}
+
+function escapeHtml(s){
+  return String(s)
+    .replaceAll('&','&amp;')
+    .replaceAll('<','&lt;')
+    .replaceAll('>','&gt;')
+    .replaceAll('"','&quot;')
+    .replaceAll("'",'&#39;');
+}
+
+function showEnd(){
+  els.endCard.style.display = '';
+  const acc = answered ? Math.round((score/answered)*100) : 0;
+  els.endSummary.textContent = `Final score: ${score}/${answered} (${acc}%).`;
+
+  els.mistakes.innerHTML = '';
+  if(!mistakes.length){
+    els.mistakes.innerHTML = '<div class="muted">No mistakes. Nice!</div>';
+    return;
+  }
+
+  for(const m of mistakes){
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <div class="row" style="justify-content:space-between;">
+        <span class="pill">Correct: <b>${escapeHtml(m.answer)}</b></span>
+        <span class="pill">You guessed: <b>${escapeHtml(m.guess)}</b></span>
+      </div>
+      <div class="muted" style="margin-top:10px;">Prompt</div>
+      <div style="font-weight:600; margin-top:4px;">${escapeHtml(m.prompt||'(No prompt)')}</div>
+      <div class="muted" style="margin-top:10px;">Story</div>
+      <pre style="margin-top:6px;">${escapeHtml(m.story||'')}</pre>
+    `;
+    els.mistakes.appendChild(div);
+  }
+}
+
+function submit(){
+  if(revealed) return;
+  const guess = getGuess();
+  if(!guess){
+    setFeedback('Pick ChatGPT or Human first.', 'muted');
+    return;
+  }
+
+  const item = deck[idx];
+  const correct = item.answer;
+  answered += 1;
+  const ok = guess === correct;
+  if(ok) score += 1;
+  else mistakes.push({ ...item, guess });
+
+  revealed = true;
+  els.submit.disabled = true;
+  els.next.disabled = false;
+
+  setFeedback(ok ? `Correct — it was ${correct}.` : `Nope — it was ${correct}.`, ok ? 'correct' : 'wrong');
+  updateStats();
+}
+
+function next(){
+  if(!revealed){
+    submit();
+    return;
+  }
+  idx += 1;
+  if(idx >= deck.length){
+    updateStats();
+    showEnd();
+    els.submit.disabled = true;
+    els.next.disabled = true;
+    return;
+  }
+  render();
+}
+
+function restart(){
+  deck = shuffle([...STORIES]);
+  idx = 0;
+  score = 0;
+  answered = 0;
+  mistakes = [];
+  revealed = false;
+  els.submit.disabled = false;
+  els.next.disabled = true;
+  render();
+}
+
+els.submit.addEventListener('click', submit);
+els.next.addEventListener('click', next);
+els.restart.addEventListener('click', restart);
+
+document.addEventListener('keydown', (e) => {
+  if(e.key === '1'){
+    document.querySelector('input[name="guess"][value="ChatGPT"]').checked = true;
+  } else if(e.key === '2'){
+    document.querySelector('input[name="guess"][value="Human"]').checked = true;
+  } else if(e.key === 'Enter'){
+    next();
+  }
+});
+
+// Start
+restart();
+</script>
+</body>
+</html>
